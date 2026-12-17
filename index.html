@@ -258,6 +258,69 @@
 
     function rupiah(n) { return 'Rp ' + Number(n).toLocaleString('id-ID'); }
 
+    // Hitung ulang subtotal dan ringkasan dari harga tiap waktu makan,
+    // karena model AI gratis yang kecil sering salah menjumlah.
+    // BEGIN hitungUlang
+    function hargaTerakhir(baris) {
+      const cocok = [...baris.matchAll(/Rp\s*(\d[\d.,]*)/gi)];
+      if (!cocok.length) return null;
+      const angka = parseInt(cocok[cocok.length - 1][1].replace(/\D/g, ''), 10);
+      return Number.isFinite(angka) ? angka : null;
+    }
+
+    function hitungUlang(teks, budget, hari) {
+      const baris = teks.split('\n');
+      const daftar = [];
+      let cur = null;
+      let ringkasan = -1;
+
+      baris.forEach((b, i) => {
+        const mentah = b.trim();
+        const t = mentah.replace(/\*\*/g, '').replace(/^#{1,4}\s*/, '').replace(/^[-*•]\s*/, '').trim();
+        const heading = /^#{1,4}\s/.test(mentah);
+
+        if (heading && /^Ringkasan/i.test(t)) { ringkasan = i; cur = null; }
+        else if (/^Hari\s*\d+/i.test(t)) { cur = { sum: 0, n: 0, sub: -1 }; daftar.push(cur); }
+        else if (heading) { cur = null; }
+        else if (cur && /^(pagi|siang|malam)\b/i.test(t)) {
+          const h = hargaTerakhir(t);
+          if (h !== null) { cur.sum += h; cur.n += 1; }
+        }
+        else if (cur && /^subtotal/i.test(t)) { cur.sub = i; }
+      });
+
+      const valid = daftar.filter((d) => d.n > 0);
+      if (!valid.length) return teks;
+
+      let total = 0;
+      let adaLewat = false;
+      valid.forEach((d) => {
+        total += d.sum;
+        const lewat = d.sum > budget;
+        if (lewat) adaLewat = true;
+        if (d.sub >= 0) {
+          baris[d.sub] = '- Subtotal: ' + rupiah(d.sum) + (lewat ? ' (melebihi budget harian)' : '');
+        }
+      });
+
+      if (ringkasan >= 0) {
+        let j = ringkasan + 1;
+        while (j < baris.length && !baris[j].trim()) j++;
+        if (j < baris.length && !/^#{1,4}\s/.test(baris[j].trim())) {
+          const totalBudget = budget * hari;
+          let kalimat = 'Total biaya ' + valid.length + ' hari: ' + rupiah(total) +
+            ' dari total budget ' + rupiah(totalBudget) + '.';
+          kalimat += total <= totalBudget
+            ? ' Sisa budget ' + rupiah(totalBudget - total) + '.'
+            : ' Melebihi total budget.';
+          if (adaLewat) kalimat += ' Ada hari yang melebihi budget harian.';
+          baris[j] = kalimat;
+        }
+      }
+      return baris.join('\n');
+    }
+    // END hitungUlang
+
     function tampilStruk(teks, budget, hari) {
       const tgl = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
       hasil.innerHTML =
@@ -306,8 +369,8 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Terjadi kesalahan. Coba lagi.');
-        teksTerakhir = data.reply;
-        tampilStruk(data.reply, budget, hari);
+        teksTerakhir = hitungUlang(data.reply, budget, hari);
+        tampilStruk(teksTerakhir, budget, hari);
       } catch (err) {
         tampilError(err.message || 'Tidak bisa menghubungi server.');
       } finally {

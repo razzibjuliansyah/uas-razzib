@@ -1,6 +1,9 @@
 // api/chat.js
 // Berjalan di server Vercel. API key dibaca dari Environment Variables,
 // jadi tidak pernah muncul di browser maupun di repositori GitHub.
+//
+// OPENROUTER_MODEL boleh berisi satu atau beberapa ID model dipisah koma.
+// Kalau model pertama penuh atau gagal, server otomatis mencoba model berikutnya.
 
 const SYSTEM_PROMPT = `Kamu adalah KosHemat, asisten perencana menu makan untuk anak kos di Indonesia.
 
@@ -40,14 +43,70 @@ function toInt(value) {
   return Number.isFinite(n) ? Math.round(n) : NaN;
 }
 
+// Mencoba satu model. Mengembalikan { ok: true, reply } atau { ok: false, status, fatal }
+async function tryModel(model, apiKey, userMessage) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 18000);
+  try {
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'X-Title': 'KosHemat'
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.7,
+        max_tokens: 1500,
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: userMessage }
+        ]
+      })
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      // Detail lengkap hanya masuk ke Logs Vercel, bukan ke pengguna
+      console.error('OpenRouter error', model, response.status, JSON.stringify(data));
+      return { ok: false, status: response.status, fatal: response.status === 401 };
+    }
+
+    const reply =
+      data && data.choices && data.choices[0] && data.choices[0].message
+        ? String(data.choices[0].message.content || '').trim()
+        : '';
+
+    if (!reply) {
+      console.error('Balasan kosong dari model', model, JSON.stringify(data));
+      return { ok: false, status: 502, fatal: false };
+    }
+
+    return { ok: true, reply };
+  } catch (err) {
+    console.error('Gagal memanggil model', model, err && err.name);
+    return { ok: false, status: err && err.name === 'AbortError' ? 504 : 500, fatal: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Gunakan metode POST.' });
   }
 
   const apiKey = process.env.OPENROUTER_API_KEY;
-  const model = process.env.OPENROUTER_MODEL;
-  if (!apiKey || !model) {
+  const models = String(process.env.OPENROUTER_MODEL || '')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean)
+    .slice(0, 3);
+
+  if (!apiKey || models.length === 0) {
     console.error('OPENROUTER_API_KEY atau OPENROUTER_MODEL belum diisi di Environment Variables.');
     return res.status(500).json({ error: 'Konfigurasi server belum lengkap.' });
   }
@@ -80,61 +139,25 @@ module.exports = async function handler(req, res) {
     `Alat masak yang dimiliki: ${tools}\n` +
     `Catatan (alergi/pantangan/selera): ${notes || '-'}`;
 
-  // Batasi waktu tunggu supaya tidak menggantung
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 55000);
-
-  try {
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'X-Title': 'KosHemat'
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.7,
-        max_tokens: 1500,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: userMessage }
-        ]
-      })
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      // Detail lengkap hanya masuk ke Logs Vercel, bukan ke pengguna
-      console.error('OpenRouter error', response.status, JSON.stringify(data));
-      if (response.status === 429) {
-        return res.status(429).json({ error: 'Model gratis lagi penuh atau kena batas permintaan. Coba lagi sebentar.' });
-      }
-      if (response.status === 401) {
-        return res.status(500).json({ error: 'API key ditolak. Cek OPENROUTER_API_KEY di Vercel.' });
-      }
-      return res.status(502).json({ error: 'Model AI sedang bermasalah. Coba lagi atau ganti model.' });
+  // Coba model satu per satu sampai ada yang berhasil
+  let last = { status: 502 };
+  for (const model of models) {
+    const result = await tryModel(model, apiKey, userMessage);
+    if (result.ok) {
+      return res.status(200).json({ reply: result.reply });
     }
-
-    const reply = data && data.choices && data.choices[0] && data.choices[0].message
-      ? String(data.choices[0].message.content || '').trim()
-      : '';
-
-    if (!reply) {
-      console.error('Balasan kosong dari model', JSON.stringify(data));
-      return res.status(502).json({ error: 'Model tidak memberi jawaban. Coba lagi.' });
-    }
-
-    return res.status(200).json({ reply });
-  } catch (err) {
-    console.error('Gagal memanggil OpenRouter', err);
-    if (err && err.name === 'AbortError') {
-      return res.status(504).json({ error: 'Model terlalu lama menjawab. Coba lagi.' });
-    }
-    return res.status(500).json({ error: 'Terjadi kesalahan di server.' });
-  } finally {
-    clearTimeout(timer);
+    last = result;
+    if (result.fatal) break;
   }
+
+  if (last.status === 401) {
+    return res.status(500).json({ error: 'API key ditolak. Cek OPENROUTER_API_KEY di Vercel.' });
+  }
+  if (last.status === 429) {
+    return res.status(429).json({ error: 'Model gratis lagi penuh atau kena batas permintaan. Coba lagi sebentar.' });
+  }
+  if (last.status === 504) {
+    return res.status(504).json({ error: 'Model terlalu lama menjawab. Coba lagi.' });
+  }
+  return res.status(502).json({ error: 'Model AI sedang bermasalah. Coba lagi atau ganti model.' });
 };

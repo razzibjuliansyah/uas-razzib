@@ -59,7 +59,9 @@ async function tryModel(model, apiKey, userMessage, timeoutMs) {
       body: JSON.stringify({
         model,
         temperature: 0.7,
-        max_tokens: 1500,
+        max_tokens: 3000,
+        // Matikan mode "berpikir" supaya jatah token dipakai untuk jawaban, bukan penalaran
+        reasoning: { enabled: false },
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: userMessage }

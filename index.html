@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KosHemat – Menu makan murah buat anak kos</title>
+  <meta name="description" content="Masukkan budget harian dan alat masak, KosHemat susun menu makan murah beserta daftar belanjanya.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #12343b;        /* hijau tua kaca etalase warteg */
+      --paper: #f3f6f4;      /* latar halaman */
+      --struk: #fffdf7;      /* kertas struk */
+      --tag: #ffd23f;        /* kuning label harga */
+      --line: #c9d6d1;
+      --muted: #52666b;
+      --danger: #a3261a;
+      --display: "Bricolage Grotesque", "Trebuchet MS", system-ui, sans-serif;
+      --body: "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--body);
+      font-size: 1rem;
+      line-height: 1.55;
+    }
+    .wrap { max-width: 64rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+    header { margin-bottom: 2rem; max-width: 36rem; }
+    h1 {
+      font-family: var(--display);
+      font-weight: 800;
+      font-size: clamp(2.6rem, 8vw, 4.2rem);
+      line-height: 1;
+      letter-spacing: -0.03em;
+      margin: 0 0 0.75rem;
+    }
+    h1 .tag {
+      display: inline-block;
+      background: var(--tag);
+      padding: 0.02em 0.22em 0.06em;
+      transform: rotate(-2deg);
+      border-radius: 0.12em;
+    }
+    header p { margin: 0; color: var(--muted); font-size: 1.05rem; }
+
+    .layout { display: grid; gap: 2rem; grid-template-columns: 1fr; align-items: start; }
+    @media (min-width: 52rem) { .layout { grid-template-columns: 22rem 1fr; gap: 3rem; } }
+
+    form { display: grid; gap: 1.1rem; }
+    label, legend { font-weight: 700; font-size: 0.95rem; display: block; margin-bottom: 0.35rem; }
+    fieldset { border: 0; padding: 0; margin: 0; }
+    .hint { font-weight: 400; color: var(--muted); font-size: 0.85rem; }
+    input, select, textarea {
+      width: 100%;
+      font: inherit;
+      color: inherit;
+      background: #fff;
+      border: 2px solid var(--ink);
+      border-radius: 0.5rem;
+      padding: 0.65rem 0.8rem;
+    }
+    textarea { resize: vertical; min-height: 4.5rem; }
+    input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible {
+      outline: 3px solid var(--tag);
+      outline-offset: 2px;
+    }
+    .rupiah { display: flex; align-items: stretch; }
+    .rupiah span {
+      display: flex; align-items: center;
+      background: var(--ink); color: #fff; font-weight: 700;
+      padding: 0 0.8rem; border-radius: 0.5rem 0 0 0.5rem;
+    }
+    .rupiah input { border-radius: 0 0.5rem 0.5rem 0; }
+
+    .days { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .days input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .days label {
+      margin: 0; cursor: pointer;
+      width: 2.7rem; height: 2.7rem;
+      display: grid; place-items: center;
+      border: 2px solid var(--ink); border-radius: 0.5rem;
+      font-weight: 700; background: #fff;
+    }
+    .days input:checked + label { background: var(--ink); color: #fff; }
+    .days input:focus-visible + label { outline: 3px solid var(--tag); outline-offset: 2px; }
+
+    button.go {
+      font: inherit; font-weight: 800; font-size: 1.05rem;
+      background: var(--tag); color: var(--ink);
+      border: 2px solid var(--ink); border-radius: 0.6rem;
+      padding: 0.85rem 1rem; cursor: pointer;
+      box-shadow: 0.25rem 0.25rem 0 var(--ink);
+    }
+    button.go:active { transform: translate(0.15rem, 0.15rem); box-shadow: 0.1rem 0.1rem 0 var(--ink); }
+    button.go:disabled { opacity: 0.6; cursor: wait; }
+
+    .error {
+      border-left: 5px solid var(--danger);
+      background: #fff;
+      padding: 0.75rem 1rem;
+      color: var(--danger);
+      font-weight: 500;
+      margin-bottom: 1rem;
+    }
+
+    /* Hasil dalam bentuk struk */
+    .struk {
+      background: var(--struk);
+      border: 2px solid var(--ink);
+      border-radius: 0.4rem;
+      padding: 1.5rem 1.5rem 2rem;
+      max-width: 34rem;
+      position: relative;
+    }
+    .struk::after {
+      content: "";
+      position: absolute; left: -2px; right: -2px; bottom: -0.9rem; height: 0.9rem;
+      background:
+        linear-gradient(135deg, var(--struk) 33.4%, transparent 33.4%) 0 0 / 1.1rem 1.1rem,
+        linear-gradient(225deg, var(--struk) 33.4%, transparent 33.4%) 0 0 / 1.1rem 1.1rem;
+      filter: drop-shadow(0 2px 0 var(--ink));
+    }
+    .struk-head { text-align: center; border-bottom: 2px dashed var(--ink); padding-bottom: 0.9rem; margin-bottom: 0.9rem; }
+    .struk-head strong { font-family: var(--display); font-size: 1.5rem; letter-spacing: -0.02em; display: block; }
+    .struk-head small { color: var(--muted); }
+    .struk h3 {
+      font-family: var(--display);
+      font-size: 1.15rem;
+      margin: 1.2rem 0 0.4rem;
+      padding-bottom: 0.25rem;
+      border-bottom: 1px dashed var(--ink);
+    }
+    .struk p { margin: 0.4rem 0; }
+    .struk ul { list-style: none; margin: 0.3rem 0 0.6rem; padding: 0; }
+    .struk li { padding: 0.28rem 0; border-bottom: 1px dotted var(--line); }
+    .struk li:last-child { border-bottom: 0; }
+    .struk p strong { display: inline-block; background: var(--tag); padding: 0 0.4rem; margin-top: 0.6rem; }
+    .struk-foot { text-align: center; color: var(--muted); font-size: 0.85rem; margin-top: 1.4rem; }
+    .struk-foot button {
+      font: inherit; font-size: 0.85rem; font-weight: 700;
+      background: transparent; color: var(--ink);
+      border: 2px solid var(--ink); border-radius: 0.4rem;
+      padding: 0.35rem 0.8rem; cursor: pointer; margin-bottom: 0.6rem;
+    }
+
+    .kosong { border: 2px dashed var(--line); border-radius: 0.6rem; padding: 2rem 1.5rem; color: var(--muted); max-width: 34rem; }
+    .kosong strong { color: var(--ink); display: block; font-family: var(--display); font-size: 1.2rem; margin-bottom: 0.3rem; }
+
+    .loading { display: flex; align-items: center; gap: 0.8rem; font-weight: 700; }
+    .dot { width: 0.9rem; height: 0.9rem; background: var(--tag); border: 2px solid var(--ink); border-radius: 50%; animation: pulse 0.9s ease-in-out infinite alternate; }
+    @keyframes pulse { to { transform: scale(1.5); } }
+    @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+
+    footer { margin-top: 3rem; color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Kos<span class="tag">Hemat</span></h1>
+      <p>Isi budget harian dan alat masak yang kamu punya. AI-nya yang mikirin menu dan daftar belanjanya.</p>
+    </header>
+
+    <div class="layout">
+      <form id="form" novalidate>
+        <div>
+          <label for="budget">Budget makan per hari</label>
+          <div class="rupiah">
+            <span>Rp</span>
+            <input id="budget" name="budget" type="number" inputmode="numeric" min="5000" max="200000" step="500" value="25000" required>
+          </div>
+        </div>
+
+        <fieldset>
+          <legend>Mau rencana berapa hari?</legend>
+          <div class="days" id="days">
+            <input type="radio" name="days" id="d1" value="1"><label for="d1">1</label>
+            <input type="radio" name="days" id="d2" value="2"><label for="d2">2</label>
+            <input type="radio" name="days" id="d3" value="3" checked><label for="d3">3</label>
+            <input type="radio" name="days" id="d4" value="4"><label for="d4">4</label>
+            <input type="radio" name="days" id="d5" value="5"><label for="d5">5</label>
+            <input type="radio" name="days" id="d6" value="6"><label for="d6">6</label>
+            <input type="radio" name="days" id="d7" value="7"><label for="d7">7</label>
+          </div>
+        </fieldset>
+
+        <div>
+          <label for="tools">Alat masak di kosan</label>
+          <select id="tools" name="tools" required>
+            <option value="Hanya rice cooker">Hanya rice cooker</option>
+            <option value="Kompor dan peralatan masak dasar">Kompor dan peralatan masak dasar</option>
+            <option value="Rice cooker dan kompor">Rice cooker dan kompor</option>
+            <option value="Tanpa alat masak (beli jadi)">Tanpa alat masak (beli jadi)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="notes">Catatan <span class="hint">(boleh kosong)</span></label>
+          <textarea id="notes" name="notes" maxlength="300" placeholder="Contoh: alergi udang, tidak makan pedas, suka tempe"></textarea>
+        </div>
+
+        <button class="go" id="go" type="submit">Susun menu</button>
+      </form>
+
+      <main id="hasil" aria-live="polite">
+        <div class="kosong">
+          <strong>Belum ada nota</strong>
+          Isi data di samping lalu tekan "Susun menu". Nota menu dan daftar belanjamu muncul di sini.
+        </div>
+      </main>
+    </div>
+
+    <footer>Harga hanya perkiraan dan bisa berbeda di tiap daerah. Menu dibuat oleh model AI, jadi tetap periksa lagi sebelum belanja.</footer>
+  </div>
+
+  <script>
+    const form = document.getElementById('form');
+    const hasil = document.getElementById('hasil');
+    const tombol = document.getElementById('go');
+    let teksTerakhir = '';
+
+    function esc(s) {
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function inline(s) {
+      return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    }
+
+    // Ubah Markdown sederhana dari model menjadi HTML yang aman
+    function render(teks) {
+      let html = '';
+      let listTerbuka = false;
+      const tutupList = () => { if (listTerbuka) { html += '</ul>'; listTerbuka = false; } };
+
+      for (const baris of teks.split('\n')) {
+        const t = baris.trim();
+        if (!t) { tutupList(); continue; }
+        if (/^#{1,4}\s/.test(t)) {
+          tutupList();
+          html += '<h3>' + inline(t.replace(/^#{1,4}\s+/, '')) + '</h3>';
+        } else if (/^[-*•]\s+/.test(t)) {
+          if (!listTerbuka) { html += '<ul>'; listTerbuka = true; }
+          html += '<li>' + inline(t.replace(/^[-*•]\s+/, '')) + '</li>';
+        } else {
+          tutupList();
+          html += '<p>' + inline(t) + '</p>';
+        }
+      }
+      tutupList();
+      return html;
+    }
+
+    function rupiah(n) { return 'Rp ' + Number(n).toLocaleString('id-ID'); }
+
+    function tampilStruk(teks, budget, hari) {
+      const tgl = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      hasil.innerHTML =
+        '<article class="struk">' +
+          '<div class="struk-head"><strong>Nota KosHemat</strong>' +
+          '<small>' + esc(tgl) + ' · ' + hari + ' hari · ' + esc(rupiah(budget)) + '/hari</small></div>' +
+          render(teks) +
+          '<div class="struk-foot"><button type="button" id="salin">Salin menu</button><br>Harga perkiraan, bukan harga pasti.</div>' +
+        '</article>';
+      document.getElementById('salin').addEventListener('click', async (e) => {
+        try {
+          await navigator.clipboard.writeText(teksTerakhir);
+          e.target.textContent = 'Tersalin';
+        } catch {
+          e.target.textContent = 'Gagal menyalin';
+        }
+      });
+    }
+
+    function tampilError(pesan) {
+      hasil.innerHTML = '<div class="error" role="alert">' + esc(pesan) + '</div>' +
+        '<div class="kosong"><strong>Belum ada nota</strong>Perbaiki isian atau coba lagi sebentar.</div>';
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const budget = Number(document.getElementById('budget').value);
+      const hari = Number(form.elements.days.value);
+      const tools = document.getElementById('tools').value;
+      const notes = document.getElementById('notes').value.trim();
+
+      if (!(budget >= 5000 && budget <= 200000)) {
+        tampilError('Budget harian harus antara Rp 5.000 dan Rp 200.000.');
+        return;
+      }
+
+      tombol.disabled = true;
+      tombol.textContent = 'Lagi nyusun...';
+      hasil.innerHTML = '<div class="loading"><span class="dot"></span>Lagi ngitung menu paling hemat...</div>';
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ budget, days: hari, tools, notes })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Terjadi kesalahan. Coba lagi.');
+        teksTerakhir = data.reply;
+        tampilStruk(data.reply, budget, hari);
+      } catch (err) {
+        tampilError(err.message || 'Tidak bisa menghubungi server.');
+      } finally {
+        tombol.disabled = false;
+        tombol.textContent = 'Susun menu';
+      }
+    });
+  </script>
+</body>
+</html>

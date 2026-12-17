@@ -44,9 +44,9 @@ function toInt(value) {
 }
 
 // Mencoba satu model. Mengembalikan { ok: true, reply } atau { ok: false, status, fatal }
-async function tryModel(model, apiKey, userMessage) {
+async function tryModel(model, apiKey, userMessage, timeoutMs) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 18000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
@@ -68,6 +68,11 @@ async function tryModel(model, apiKey, userMessage) {
     });
 
     const data = await response.json().catch(() => ({}));
+
+    if (controller.signal.aborted) {
+      console.error('Timeout menunggu model', model);
+      return { ok: false, status: 504, fatal: false };
+    }
 
     if (!response.ok) {
       // Detail lengkap hanya masuk ke Logs Vercel, bukan ke pengguna
@@ -139,15 +144,28 @@ module.exports = async function handler(req, res) {
     `Alat masak yang dimiliki: ${tools}\n` +
     `Catatan (alergi/pantangan/selera): ${notes || '-'}`;
 
-  // Coba model satu per satu sampai ada yang berhasil
+  // Coba model satu per satu, dengan batas waktu total 55 detik.
+  // Kalau semua gagal dengan cepat, tunggu sebentar lalu ulangi sekali.
+  const deadline = Date.now() + 55000;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   let last = { status: 502 };
-  for (const model of models) {
-    const result = await tryModel(model, apiKey, userMessage);
-    if (result.ok) {
-      return res.status(200).json({ reply: result.reply });
+  let fatal = false;
+
+  for (let round = 0; round < 2 && !fatal; round++) {
+    for (let i = 0; i < models.length; i++) {
+      const remaining = deadline - Date.now();
+      if (remaining < 4000) break;
+      const isLast = i === models.length - 1;
+      const timeoutMs = Math.min(isLast ? 40000 : 22000, remaining - 1000);
+      const result = await tryModel(models[i], apiKey, userMessage, timeoutMs);
+      if (result.ok) {
+        return res.status(200).json({ reply: result.reply });
+      }
+      last = result;
+      if (result.fatal) { fatal = true; break; }
     }
-    last = result;
-    if (result.fatal) break;
+    if (fatal || deadline - Date.now() < 12000) break;
+    await sleep(2500);
   }
 
   if (last.status === 401) {
